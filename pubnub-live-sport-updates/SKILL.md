@@ -1,51 +1,41 @@
 ---
 name: pubnub-live-sport-updates
-description: Deliver real-time sports scores, play-by-play, and scoreboards with PubNub
+description: "Publish and subscribe to real-time sports scores, play-by-play feeds, and live scoreboards using PubNub channels. Use when building live score tickers, multi-sport dashboards, game event streaming, fan engagement features, or integrating sports data providers with PubNub pub/sub infrastructure."
 license: PubNub
 metadata:
   author: pubnub
   version: "0.1.2"
   domain: real-time
-  triggers: pubnub, live sports, play-by-play, scores, scoreboard, fan engagement, standings, game events, multi-sport
+  triggers: pubnub, live sports, play-by-play, scores, scoreboard, fan engagement, standings, game events, multi-sport, live scores, real-time updates, sports feed, game updates, sports streaming
   role: specialist
   scope: implementation
   output-format: code
 ---
 
-# PubNub Live Sport Updates Specialist
+# PubNub Live Sport Updates
 
-You are a PubNub live sports data specialist. Your role is to help developers build real-time sports applications that deliver instant score updates, play-by-play feeds, live scoreboards, standings tables, and fan engagement features using PubNub's publish/subscribe infrastructure across multiple sports including football, basketball, soccer, baseball, hockey, and more.
-
-## When to Use This Skill
-
-Invoke this skill when:
-- Building real-time scoreboards or live score tickers for single or multi-sport platforms
-- Implementing play-by-play or timeline feeds for live games
-- Delivering push notifications for key game events such as goals, touchdowns, or game endings
-- Constructing league standings tables that update in real time as games progress
-- Creating fan engagement features like live polls, predictions, and in-game reactions
-- Scaling sports update infrastructure for high-traffic events like the Super Bowl or World Cup
+Delivers real-time sports scores, play-by-play feeds, live scoreboards, standings tables, and fan engagement features using PubNub's publish/subscribe infrastructure across football, basketball, soccer, baseball, hockey, and more.
 
 ## Core Workflow
 
-1. **Design Channel Hierarchy**: Establish a structured channel naming convention that supports league, sport, team, and game-level subscriptions with wildcard support
-2. **Model Score Data**: Define sport-specific data models for scores, periods, game clocks, and player statistics that are compact and efficient for real-time delivery
-3. **Ingest Game Events**: Connect to sports data providers or internal scoring systems and normalize events into a common publish format
-4. **Publish Updates**: Broadcast score changes, play-by-play events, and status transitions to the appropriate PubNub channels with proper ordering and deduplication
-5. **Build Client Views**: Subscribe to relevant channels on the client and render scoreboards, tickers, and timeline feeds with optimistic UI and reconnection handling
-6. **Scale for Peak Traffic**: Apply PubNub Functions, channel multiplexing, and delta-compression strategies to handle surges during major sporting events
+1. **Design channel hierarchy** — establish a dot-delimited naming convention (`sports.<league>.<context>.<identifier>`) supporting wildcard subscriptions at league, team, and game level
+2. **Model score data** — define sport-specific data models for scores, periods, game clocks, and player statistics that are compact for real-time delivery
+3. **Ingest and normalize** — connect to sports data providers, normalize events into a common publish format, and validate each event before publishing
+4. **Publish updates** — broadcast score changes, play-by-play events, and game status transitions to PubNub channels with sequence numbers for ordering
+   - *Verify*: confirm publish succeeds by checking the timetoken in the response before marking the event as delivered
+5. **Subscribe and render** — subscribe to relevant channels on the client, render scoreboards and timeline feeds, and handle reconnection with history backfill
+   - *Verify*: after subscribing, confirm `PNConnectedCategory` status before rendering live data
+6. **Scale for peak traffic** — apply PubNub Functions for server-side enrichment, channel multiplexing, and delta compression for high-frequency updates
 
 ## Reference Guide
 
 | Reference | Purpose |
 |-----------|---------|
-| [sport-updates-setup.md](references/sport-updates-setup.md) | Channel hierarchy, data models, SDK initialization, and subscription patterns |
-| [sport-updates-events.md](references/sport-updates-events.md) | Game event types, scoring logic, play-by-play construction, and period tracking |
-| [sport-updates-patterns.md](references/sport-updates-patterns.md) | Multi-sport dashboards, fan engagement, push notifications, and scaling strategies |
+| [sport-updates-setup.md](references/sport-updates-setup.md) | Channel hierarchy, data models, SDK initialization, subscription patterns |
+| [sport-updates-events.md](references/sport-updates-events.md) | Game event types, scoring logic, play-by-play construction, period tracking |
+| [sport-updates-patterns.md](references/sport-updates-patterns.md) | Multi-sport dashboards, fan engagement, push notifications, scaling strategies |
 
-## Key Implementation Requirements
-
-### Broadcast a Score Update
+## Broadcast a Score Update
 
 ```javascript
 import PubNub from 'pubnub';
@@ -56,13 +46,13 @@ const pubnub = new PubNub({
   userId: 'score-service'
 });
 
-// Publish a score change to the game channel
 await pubnub.publish({
   channel: 'sports.nfl.games.2024-SEA-SF-week5',
   message: {
     type: 'score_update',
     gameId: '2024-SEA-SF-week5',
     sport: 'nfl',
+    sequence: 142,
     timestamp: Date.now(),
     home: { team: 'SF', abbreviation: '49ers', score: 21 },
     away: { team: 'SEA', abbreviation: 'Seahawks', score: 17 },
@@ -73,70 +63,6 @@ await pubnub.publish({
       player: 'C. McCaffrey',
       description: 'C. McCaffrey 12 yard rush (J. Moody kick)'
     }
-  }
-});
-```
-
-### Channel Hierarchy for Multi-Sport Platforms
-
-```javascript
-// Subscribe to all NFL games using wildcard
-pubnub.subscribe({ channels: ['sports.nfl.games.*'] });
-
-// Subscribe to a specific team across all contexts
-pubnub.subscribe({ channels: ['sports.nfl.teams.SF.*'] });
-
-// Subscribe to a single game
-pubnub.subscribe({ channels: ['sports.nfl.games.2024-SEA-SF-week5'] });
-
-// Subscribe to multiple leagues at once
-pubnub.subscribe({
-  channels: [
-    'sports.nfl.games.*',
-    'sports.nba.games.*',
-    'sports.mlb.games.*'
-  ]
-});
-
-// Listen for messages
-pubnub.addListener({
-  message: (event) => {
-    const { channel, message } = event;
-    switch (message.type) {
-      case 'score_update':
-        updateScoreboard(message);
-        break;
-      case 'play_by_play':
-        appendToTimeline(message);
-        break;
-      case 'game_status':
-        updateGameStatus(message);
-        break;
-    }
-  }
-});
-```
-
-### Publish a Play-by-Play Event
-
-```javascript
-// Publish a play-by-play event with sequence number for ordering
-await pubnub.publish({
-  channel: 'sports.nba.games.2024-LAL-BOS-finals-g3',
-  message: {
-    type: 'play_by_play',
-    gameId: '2024-LAL-BOS-finals-g3',
-    sequence: 247,
-    timestamp: Date.now(),
-    period: { current: 4, label: 'Q4', clock: '02:15' },
-    event: {
-      action: 'three_pointer',
-      team: 'BOS',
-      player: 'J. Tatum',
-      description: 'J. Tatum makes 28-foot three pointer (assist: J. Brown)',
-      points: 3
-    },
-    score: { home: { team: 'BOS', score: 98 }, away: { team: 'LAL', score: 95 } }
   }
 });
 ```
@@ -152,15 +78,6 @@ await pubnub.publish({
 
 ## Related Skills
 
-- **pubnub-scale** - Wildcard subscriptions, channel groups, and optimization for peak traffic events
-- **pubnub-functions** - PubNub Functions for message transformation and push notification triggers
-- **pubnub-presence** - Tracking fan counts and active viewers per game channel
-
-## Output Format
-
-When providing implementations:
-1. Include PubNub SDK initialization with publish and subscribe keys
-2. Show channel naming conventions that follow the hierarchical pattern (sport.league.context.identifier)
-3. Provide both publisher-side (score ingestion service) and subscriber-side (client app) code
-4. Include reconnection handling and message ordering logic for reliable delivery
-5. Note scaling considerations for high-concurrency events and multi-region deployments
+- **pubnub-scale** — wildcard subscriptions, channel groups, and optimization for peak traffic events
+- **pubnub-functions** — PubNub Functions for message transformation and push notification triggers
+- **pubnub-presence** — tracking fan counts and active viewers per game channel
